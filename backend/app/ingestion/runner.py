@@ -22,7 +22,7 @@ def normalize_indicator(value, kind):
     if not isinstance(value, str):
         return None
     value = value.strip()
-    if not value or len(value) > 2000 or any(ord(c) < 32 or ord(c) == 127 for c in value):
+    if not value or len(value.encode("utf-8", errors="replace")) > 2000 or any(ord(c) < 32 or ord(c) == 127 for c in value):
         return None
     try:
         if kind == "ip":
@@ -46,7 +46,7 @@ def ingest_rows(db, rows):
     for row in rows:
         kind = row.get("type")
         indicator = normalize_indicator(row.get("indicator"), kind)
-        if not indicator:
+        if not indicator or not row.get("source"):
             continue
         severity = scorer.normalize(row.get("severity"), row["source"])
         country = row.get("country")
@@ -84,6 +84,12 @@ def run_once():
         now = datetime.now(timezone.utc)
         with SessionLocal() as db:
             status = db.get(FeedStatus, feed.feed_name) or FeedStatus(source=feed.feed_name, checked_at=now, state="pending", accepted=0)
+            if feed.feed_name == "PhishTank" and not os.getenv("PHISHTANK_APP_KEY") and status.checked_at and status.state != "pending":
+                checked = status.checked_at
+                if checked.tzinfo is None:
+                    checked = checked.replace(tzinfo=timezone.utc)
+                if (now - checked).total_seconds() < 6 * 3600:
+                    continue
             try:
                 if enabled:
                     raw = feed.fetch()
@@ -113,7 +119,7 @@ def main():
         run_once()
         if "--once" in __import__("sys").argv:
             break
-        # Hourly minimum respects unauthenticated feed limits; use an app key for regular PhishTank downloads.
+        # Keep the default interval at one hour; anonymous PhishTank is separately throttled.
         try:
             hours = max(1, int(os.getenv("INGESTION_INTERVAL") or "1"))
         except ValueError:

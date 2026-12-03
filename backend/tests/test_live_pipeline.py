@@ -30,3 +30,16 @@ def test_auth_fails_closed(monkeypatch):
     monkeypatch.setenv("NULLTRACE_PASSWORD", "test-password-long")
     assert TestClient(app).get("/api/status").status_code == 401
     assert TestClient(app).get("/api/status", auth=("analyst", "incorrect")).status_code == 401
+
+def test_auth_throttles_password_guesses(monkeypatch):
+    from backend.app import auth
+    monkeypatch.setenv("NULLTRACE_USERNAME", "analyst")
+    monkeypatch.setenv("NULLTRACE_PASSWORD", "test-password-long")
+    auth._failures.clear()
+    try:
+        client = TestClient(app)
+        for _ in range(auth.MAX_FAILURES):
+            assert client.get("/api/status", auth=("analyst","incorrect")).status_code == 401
+        assert client.get("/api/status", auth=("analyst","incorrect")).status_code == 429
+    finally:
+        auth._failures.clear()

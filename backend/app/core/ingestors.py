@@ -44,10 +44,10 @@ class AbuseIPIngestor(BaseIngestor):
 
         for i in data:
             j = {
-                "indicator": i["ipAddress"],
+                "indicator": i.get("ipAddress"),
                 "type":"ip",
                 "source": self.feed_name,
-                "severity": i["abuseConfidenceScore"],
+                "severity": i.get("abuseConfidenceScore"),
                 "country": i.get("countryCode")
             }
             new_data.append(j)
@@ -62,10 +62,20 @@ class AlienVaultIngestor(BaseIngestor):
         header = {
             "X-OTX-API-KEY": self.api_key,
         }
-        response = requests.get("https://otx.alienvault.com/api/v1/pulses/subscribed", headers=header, timeout=(10, 45))
-
+        url = "https://otx.alienvault.com/api/v1/pulses/subscribed"
+        response = requests.get(url, headers=header, timeout=(10, 45))
         response.raise_for_status()
-        return response.json()
+        payload = response.json()
+        results = list(payload.get("results", []))
+        # Never follow arbitrary URLs supplied by remote feed metadata.
+        for page in range(2, 11):
+            if not payload.get("next"):
+                break
+            response = requests.get(url, headers=header, params={"page": page}, timeout=(10, 45))
+            response.raise_for_status()
+            payload = response.json()
+            results.extend(payload.get("results", []))
+        return {"results": results}
 
     def parse(self, raw_data):
         results = raw_data["results"]
@@ -84,10 +94,10 @@ class AlienVaultIngestor(BaseIngestor):
 
         new_data = []
         for pulse in results:
-            for entry in pulse["indicators"]:
+            for entry in pulse.get("indicators", []):
                 entries = {
                     "indicator": entry.get("indicator"),
-                    "type" : type_map.get(entry["type"], "unknown"),
+                    "type" : type_map.get(entry.get("type"), "unknown"),
                     "source" : self.feed_name,
                     "severity": entry.get("severity"),
                     "country": entry.get("country")
@@ -156,9 +166,9 @@ class PhishTankIngestor(BaseIngestor):
         new_data = []
 
         for data in raw_data:
-            if data["verified"] =="yes":
+            if data.get("verified") == "yes" and data.get("online", "yes") == "yes":
                 datas = {
-                    "indicator":data["url"],
+                    "indicator":data.get("url"),
                     "type" : "url",
                     "source" : self.feed_name,
                     "severity" : data.get("threat"),

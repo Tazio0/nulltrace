@@ -11,7 +11,7 @@ docker compose up --build -d
 docker compose logs -f worker
 ```
 
-Open http://localhost:8000, sign in and review the feed status. Empty data is shown honestly until the worker ingests observations. The dashboard polls once per minute; the worker polls hourly by default (`INGESTION_INTERVAL` in hours). Feed access depends on provider terms and rate limits. Configure keys for AbuseIPDB, AlienVault OTX and URLhaus; a PhishTank application key is recommended. Blocklist.de uses its published text feed. MaxMind requires an account ID and license key or locally installed Country/ASN databases. Without GeoIP, country fields from feeds are retained where supplied. The worker does not visit malicious URLs.
+Open http://localhost:8000, sign in and review the feed status. Empty data is shown honestly until the worker ingests observations. The dashboard polls once per minute; the worker polls hourly by default (`INGESTION_INTERVAL` in hours). Feed access depends on provider terms and rate limits. Configure keys for AbuseIPDB, AlienVault OTX and URLhaus; a PhishTank application key is recommended; keyless downloads are limited to every six hours. Blocklist.de uses its published text feed. MaxMind requires an account ID and license key or locally installed Country/ASN databases. Without GeoIP, country fields from feeds are retained where supplied. The worker does not visit malicious URLs.
 
 ## Developer setup
 
@@ -23,7 +23,7 @@ Authenticated endpoints: `/api/threats/live`, `/api/threats/stats`, `/api/map/he
 
 ## Deployment
 
-The Docker image serves the built frontend and API on port 8000. Deploy with a managed PostgreSQL instance and one separate worker using the same image and database. Set all credentials through the hosting secret manager. Use HTTPS at a trusted reverse proxy; keep the database private, enforce rate limits on authenticated endpoints, back up the database and run one schema-upgrading web instance before scaling. Operator authentication is HTTP Basic; it is not a multi-user identity system. Set the optional Discord webhook server-side. CI checks backend tests, frontend build and container smoke test; actual hosting requires a configured provider and secrets.
+The Docker image serves the built frontend and API on port 8000. Deploy with a managed PostgreSQL instance and one separate worker using the same image and database. Set all credentials through the hosting secret manager. Use HTTPS at a trusted reverse proxy; keep the database private, enforce rate limits on authenticated endpoints, back up the database and run one schema-upgrading web instance before scaling. Operator authentication is HTTP Basic; it is not a multi-user identity system. Set the optional Discord webhook server-side. CI checks backend tests, frontend dependency advisories and build, PostgreSQL integration and container smoke tests. Successful main-branch runs publish a versioned OCI image and a latest tag to GitHub Container Registry (subject to repository package permissions). Actual hosting requires a configured provider and secrets. The operator login includes bounded per-client failure throttling; apply a reverse-proxy rate limit as well. The globe shades recorded country counts; countries without matching map geometry remain visible in the country list.
 
 ## Data and limitations
 

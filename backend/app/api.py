@@ -11,6 +11,7 @@ from backend.app.models import Threat, HoneypotLog, FeedStatus
 from backend.app.repositories.threat_repository import ThreatRepository
 from backend.app.schemas import ThreatOut, ThreatStatsOut, HeatmapCountryOut
 from backend.app.ingestion.runner import normalize_indicator
+from backend.app.services.geoip_service import COUNTRY_DB_PATH, ASN_DB_PATH
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_analyst)])
 RANK = {"low": 25, "medium": 50, "high": 75, "critical": 100}
@@ -67,7 +68,7 @@ def country_routes(code: str):
 
 @router.get("/status")
 def status(db: Session = Depends(get_db)):
-    return {"feeds": [{"source": f.source, "state": f.state, "checked_at": f.checked_at, "last_success": f.last_success, "accepted": f.accepted} for f in db.query(FeedStatus).order_by(FeedStatus.source)], "geoip": {"country": __import__("backend.app.services.geoip_service", fromlist=["COUNTRY_DB_PATH"]).COUNTRY_DB_PATH.exists(), "asn": __import__("backend.app.services.geoip_service", fromlist=["ASN_DB_PATH"]).ASN_DB_PATH.exists()}}
+    return {"feeds": [{"source": f.source, "state": f.state, "checked_at": f.checked_at, "last_success": f.last_success, "accepted": f.accepted} for f in db.query(FeedStatus).order_by(FeedStatus.source)], "geoip": {"country": COUNTRY_DB_PATH.exists(), "asn": ASN_DB_PATH.exists()}}
 
 @router.post("/discord/test")
 def discord_test():

@@ -5,9 +5,10 @@ from backend.app import models
 
 def upgrade():
     Base.metadata.create_all(engine)
-    columns = {col["name"] for col in inspect(engine).get_columns("threats")}
+    existing = {col["name"]: col for col in inspect(engine).get_columns("threats")}
+    columns = set(existing)
     with engine.begin() as conn:
-        if engine.dialect.name == "postgresql":
+        if engine.dialect.name == "postgresql" and str(existing["indicator"]["type"]).upper() != "TEXT":
             conn.execute(text("ALTER TABLE threats ALTER COLUMN indicator TYPE TEXT"))
         if "isp" not in columns:
             conn.execute(text("ALTER TABLE threats ADD COLUMN isp VARCHAR(255)"))

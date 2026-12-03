@@ -9,7 +9,7 @@ export const apiContract = {
 };
 export async function api(path, auth, options = {}) {
   const response = await fetch(path, { ...options, cache: "no-store", headers: { ...options.headers, Authorization: auth } });
-  if (!response.ok) throw new Error(response.status === 401 ? "Invalid credentials" : response.status === 503 ? "Service is not configured" : response.status === 404 ? "Indicator not found" : "Request failed (" + response.status + ")");
+  if (!response.ok) throw new Error(response.status === 401 ? "Invalid credentials" : response.status === 503 ? "Service is not configured" : response.status === 429 ? "Too many attempts; retry in one minute" : response.status === 404 ? "Indicator not found" : "Request failed (" + response.status + ")");
   return response.json();
 }
 const empty = { metrics: [], feedItems: [], countries: [], routes: [], status: null };
