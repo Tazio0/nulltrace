@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
-import { geoEquirectangular, geoGraticule10, geoPath } from "d3-geo";
+import { geoContains, geoEquirectangular, geoGraticule10, geoPath } from "d3-geo";
 import * as THREE from "three";
 import { feature, mesh } from "topojson-client";
 import countries110m from "world-atlas/countries-110m.json";
 
+const COUNTRY_ALIASES = {"United States of America":"United States","Russia":"Russia","Dem. Rep. Congo":"Congo - Kinshasa","Congo":"Congo - Brazzaville","Czechia":"Czechia","S. Sudan":"South Sudan","Central African Rep.":"Central African Republic","Dominican Rep.":"Dominican Republic","Bosnia and Herz.":"Bosnia & Herzegovina","Eq. Guinea":"Equatorial Guinea","Solomon Is.":"Solomon Islands","Falkland Is.":"Falkland Islands","South Korea":"South Korea","North Korea":"North Korea","eSwatini":"Eswatini","Somaliland":"Somalia"};
 const SCENE_TARGETS = {
   signal: { scale: 1.05, x: -0.2, y: 2.08, z: 0 },
   monitor: { scale: 0.92, x: -0.28, y: 2.32, z: 0 },
@@ -13,11 +14,13 @@ const SCENE_TARGETS = {
   system: { scale: 0.7, x: 0.22, y: 3.95, z: 0 }
 };
 
-export default function GlobeCanvas({ activeSection, routes, countries = [], onReady }) {
+export default function GlobeCanvas({ activeSection, routes, countries = [], onReady, onSelectCountry }) {
   const countryKey = JSON.stringify(countries.map(({code,name,signals})=>({code,name,signals})));
   const mountRef = useRef(null);
   const activeRef = useRef(activeSection);
   const readyRef = useRef(onReady);
+  const selectRef = useRef(onSelectCountry);
+  useEffect(()=>{selectRef.current=onSelectCountry;},[onSelectCountry]);
 
   useEffect(() => {
     activeRef.current = activeSection;
@@ -63,6 +66,24 @@ export default function GlobeCanvas({ activeSection, routes, countries = [], onR
       })
     );
     root.add(land);
+    const observed = new Map(JSON.parse(countryKey).map(c=>[c.name,c.code]));
+    const countryFeatures = feature(countries110m,countries110m.objects.countries).features;
+    const raycaster = new THREE.Raycaster();
+    const pickCountry = event => {
+      if (!event.target.closest?.('#signal') || event.target.closest?.('a,button,input,select') || !observed.size) return;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2((event.clientX-rect.left)/rect.width*2-1,1-(event.clientY-rect.top)/rect.height*2);
+      root.updateMatrixWorld(true); camera.updateMatrixWorld(true);
+      raycaster.setFromCamera(ndc,camera);
+      const hit = raycaster.intersectObject(land,false)[0];
+      if (!hit?.uv) return;
+      const coordinates = [hit.uv.x*360-180,hit.uv.y*180-90];
+      const country=countryFeatures.find(f=>geoContains(f,coordinates));
+      const name=country?.properties?.name;
+      const code=observed.get(COUNTRY_ALIASES[name]||name);
+      if(code) selectRef.current?.(code);
+    };
+    window.addEventListener('click',pickCountry);
 
     const wire = new THREE.Mesh(
       new THREE.SphereGeometry(2.03, wireSegments, wireSegments),
@@ -204,6 +225,7 @@ export default function GlobeCanvas({ activeSection, routes, countries = [], onR
 
     return () => {
       disposed = true;
+      window.removeEventListener('click',pickCountry);
       cancelAnimationFrame(rafId);
       resizeObserver.disconnect();
       disposeObject(scene);
@@ -322,12 +344,12 @@ function createLandTexture(width = 2048, observations = []) {
   path(countries);
   ctx.fill();
 
-  const aliases = {"United States of America":"United States","Russia":"Russia","Dem. Rep. Congo":"Congo - Kinshasa","Congo":"Congo - Brazzaville","Czechia":"Czechia","S. Sudan":"South Sudan","Central African Rep.":"Central African Republic","Dominican Rep.":"Dominican Republic","Bosnia and Herz.":"Bosnia & Herzegovina","Eq. Guinea":"Equatorial Guinea","Solomon Is.":"Solomon Islands","Falkland Is.":"Falkland Islands","South Korea":"South Korea","North Korea":"North Korea","eSwatini":"Eswatini","Somaliland":"Somalia"};
+
   const counts = new Map(observations.map(c=>[c.name,c.signals]));
   const maxCount = Math.max(1,...observations.map(c=>c.signals));
   for (const country of countries.features) {
     const name = country.properties?.name;
-    const count = counts.get(aliases[name] || name) || 0;
+    const count = counts.get(COUNTRY_ALIASES[name] || name) || 0;
     if (!count) continue;
     const alpha = 0.22 + 0.65 * Math.log1p(count)/Math.log1p(maxCount);
     ctx.fillStyle = "rgba(203,255,100,"+alpha+")";

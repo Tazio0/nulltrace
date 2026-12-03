@@ -1,0 +1,60 @@
+name: Globe browser test
+on:
+  pull_request:
+    paths: ['frontend/src/GlobeCanvas.jsx','frontend/src/App.jsx','.github/workflows/globe-browser.yml']
+  push:
+    branches: [fix/globe-country-picking]
+permissions:
+  contents: read
+jobs:
+  globe:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite:////tmp/nulltrace-globe-ci.db
+      NULLTRACE_PUBLIC: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: pip install -r requirements.txt
+      - run: |
+          cd frontend
+          npm ci
+          npm run build
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps chromium
+      - run: |
+          python - <<'PY'
+          from backend.app.migrate import upgrade
+          from backend.app.models import Threat
+          from backend.app.database import SessionLocal
+          upgrade()
+          with SessionLocal() as db:
+              db.add(Threat(indicator="192.0.2.1",type="ip",source="Carpathian",severity="medium",country="AU"))
+              db.commit()
+          PY
+          uvicorn backend.app.main:app --host 127.0.0.1 --port 8000 >/tmp/globe.log 2>&1 &
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8000/health && exit 0; sleep 1; done
+          cat /tmp/globe.log
+          exit 1
+      - name: Test globe country selection and accessible list
+        run: |
+          cd frontend
+          node --input-type=module <<'JS'
+          import { chromium } from 'playwright';
+          const browser=await chromium.launch({headless:true,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+          const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+          await page.goto('http://127.0.0.1:8000/',{waitUntil:'networkidle'});
+          await page.getByRole('button',{name:/Australia/}).waitFor({state:'attached'});
+          await page.waitForTimeout(3600);
+          await page.mouse.click(735,625);
+          await page.getByRole('heading',{name:'Australia',exact:true}).waitFor({timeout:8000});
+          await page.getByRole('button',{name:'Close country summary'}).click();
+          await page.getByRole('button',{name:/Australia/}).click();
+          await page.getByRole('heading',{name:'Australia',exact:true}).waitFor();
+          await browser.close();
+          JS
