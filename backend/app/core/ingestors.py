@@ -1,6 +1,8 @@
 
 from abc import ABC, abstractmethod
 import requests
+import os
+from urllib.parse import quote
 
 class BaseIngestor(ABC):
     
@@ -27,7 +29,7 @@ class AbuseIPIngestor(BaseIngestor):
             "Accept": "application/json",
             "Key": self.api_key,
         }
-        response = requests.get("https://api.abuseipdb.com/api/v2/blacklist", headers=header)
+        response = requests.get("https://api.abuseipdb.com/api/v2/blacklist", headers=header, timeout=(10, 45))
 
         response.raise_for_status()
         return response.json()
@@ -60,7 +62,7 @@ class AlienVaultIngestor(BaseIngestor):
         header = {
             "X-OTX-API-KEY": self.api_key,
         }
-        response = requests.get("https://otx.alienvault.com/api/v1/pulses/subscribed", headers=header)
+        response = requests.get("https://otx.alienvault.com/api/v1/pulses/subscribed", headers=header, timeout=(10, 45))
 
         response.raise_for_status()
         return response.json()
@@ -99,7 +101,10 @@ class URLhausIngestor(BaseIngestor):
         super().__init__(feed_name = "URLhaus", base_url="urlhaus")
 
     def fetch(self):
-        response = requests.get("https://urlhaus.abuse.ch/downloads/json_recent/")
+        key = self.api_key or os.getenv("URLHAUS_AUTH_KEY")
+        if not key:
+            raise ValueError("URLhaus Auth-Key is required")
+        response = requests.get("https://urlhaus-api.abuse.ch/v1/urls/recent/", headers={"Auth-Key": key}, timeout=(10, 45))
 
         response.raise_for_status()
         return response.json()
@@ -110,12 +115,16 @@ class URLhausIngestor(BaseIngestor):
 
         new_data = []
 
-        for entry_list in raw_data.values():
+        if isinstance(raw_data.get("urls"), list):
+            entries = [[row] for row in raw_data["urls"]]
+        else:
+            entries = [v for v in raw_data.values() if isinstance(v, list)]
+        for entry_list in entries:
             if not entry_list:
                 continue
             url = entry_list[0]
-            if url["url_status"] == "online":
-                url1 = {"indicator":url['url'],
+            if url.get("url_status") == "online":
+                url1 = {"indicator":url.get("url"),
                         "type" : "url",
                         "source" : self.feed_name,
                         "severity" : url.get("threat"),
@@ -133,7 +142,9 @@ class PhishTankIngestor(BaseIngestor):
         header = {
             "User-Agent" : "threatwatch/2.0 (cybersecurity research project)"
         }
-        response = requests.get("https://data.phishtank.com/data/online-valid.json", headers=header)
+        key = self.api_key or os.getenv("PHISHTANK_APP_KEY")
+        url = "https://data.phishtank.com/data/" + (quote(key, safe="") + "/" if key else "") + "online-valid.json"
+        response = requests.get(url, headers=header, timeout=(10, 45))
 
         response.raise_for_status()
         return response.json()
@@ -166,7 +177,8 @@ class BlocklistDeIngestor(BaseIngestor):
         super().__init__(feed_name = "Blocklist.de", base_url="blocklist.de")
 
     def fetch(self):
-        response = requests.get("https://lists.blocklist.de/lists/all.txt")
+        response = requests.get("https://lists.blocklist.de/lists/all.txt", timeout=(10, 45))
+        response.raise_for_status()
 
         return response.text
 

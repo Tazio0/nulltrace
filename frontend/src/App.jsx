@@ -3,14 +3,8 @@ import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import GlobeCanvas from "./GlobeCanvas.jsx";
 import markUrl from "../assets/nulltrace-mark.svg";
-import { feedItems, metrics, navItems, pipeline, routes } from "./data.js";
-import {
-  apiContract,
-  demoCountries,
-  getBackendReadinessNotes,
-  getCountryProfile,
-  getCountryRoutes
-} from "./dataAdapter.js";
+import { navItems, pipeline } from "./data.js";
+import { api, apiContract, countryName, useDashboard } from "./dataAdapter.js";
 
 export default function App() {
   const rootRef = useRef(null);
@@ -20,8 +14,24 @@ export default function App() {
   const [selectedCountryCode, setSelectedCountryCode] = useState("ZA");
   const [isInsightOpen, setIsInsightOpen] = useState(false);
 
-  const selectedCountry = getCountryProfile(selectedCountryCode);
-  const selectedRoutes = getCountryRoutes(selectedCountryCode);
+  const [auth,setAuth] = useState("");
+  const [credentials,setCredentials] = useState({username:"",password:""});
+  const [selectedCountry,setSelectedCountry] = useState(null);
+  const [profileError,setProfileError] = useState("");
+  const dashboard = useDashboard(auth);
+  const selectedRoutes = dashboard.routes;
+  useEffect(()=>{
+    let cancelled=false; setSelectedCountry(null); setProfileError("");
+    if (auth && isInsightOpen) api("/api/countries/"+encodeURIComponent(selectedCountryCode)+"/profile",auth)
+      .then(p=>{if(!cancelled)setSelectedCountry({...p,name:countryName(p.code),lastSeen:p.last_seen||"Unknown"});})
+      .catch(e=>{if(!cancelled)setProfileError(e.message);});
+    return ()=>{cancelled=true;};
+  },[auth,selectedCountryCode,isInsightOpen]);
+  function signIn(event) {
+    event.preventDefault();
+    try { setAuth("Basic "+btoa(credentials.username+":"+credentials.password)); setCredentials({username:"",password:""}); }
+    catch { setProfileError("Use ASCII credentials."); }
+  }
 
   useEffect(() => {
     const sections = Array.from(document.querySelectorAll("[data-section]"));
@@ -155,30 +165,40 @@ export default function App() {
     <div className={`app scene-${activeSection}`} ref={rootRef}>
       <a className="skip-link" href="#signal">Skip to content</a>
 
-      <VisualBackplane activeSection={activeSection} onGlobeReady={() => setGlobeReady(true)} />
+      <VisualBackplane activeSection={activeSection} routes={dashboard.routes} onGlobeReady={() => setGlobeReady(true)} />
       <Header activeSection={activeSection} />
-      <GlobeHotspots countries={demoCountries} selectedCode={selectedCountryCode} onSelectCountry={handleCountrySelect} />
-      <CountryInsightDrawer
+      <GlobeHotspots countries={dashboard.countries.filter(c=>c.marker)} selectedCode={selectedCountryCode} onSelectCountry={handleCountrySelect} />
+      {selectedCountry && <CountryInsightDrawer
         country={selectedCountry}
         open={isInsightOpen}
         routes={selectedRoutes}
         onClose={() => setIsInsightOpen(false)}
-      />
+      />}
+      {profileError && <p className="live-status" role="alert">{profileError}</p>}
       <BootScreen active={showBoot} />
 
       <main>
         <HeroSection />
-        <MonitorSection />
-        <FeedSection />
-        <DiscordSection />
-        <ExportsSection />
-        <SystemSection />
+        <section className="live-auth" aria-label="Operator access">
+          {!auth || dashboard.error ? <form onSubmit={signIn}>
+            <strong>Operator access</strong>
+            <input aria-label="Username" autoComplete="username" required value={credentials.username} onChange={e=>setCredentials({...credentials,username:e.target.value})} placeholder="Username"/>
+            <input aria-label="Password" autoComplete="current-password" type="password" required value={credentials.password} onChange={e=>setCredentials({...credentials,password:e.target.value})} placeholder="Password"/>
+            <button className="button primary" type="submit">Connect</button>
+          </form> : <button className="button" onClick={()=>{setAuth("");setSelectedCountry(null);setIsInsightOpen(false);}}>Sign out</button>}
+          <p role="status">{dashboard.error || (!auth ? "Sign in to view recorded public-feed intelligence." : dashboard.loading ? "Refreshing intelligence…" : "Connected · refreshes every minute")}</p>
+        </section>
+        <MonitorSection metrics={dashboard.metrics} countries={dashboard.countries} onSelectCountry={handleCountrySelect}/>
+        <FeedSection feedItems={dashboard.feedItems} auth={auth}/>
+        <DiscordSection auth={auth}/>
+        <ExportsSection feedItems={dashboard.feedItems}/>
+        <SystemSection status={dashboard.status}/>
       </main>
     </div>
   );
 }
 
-function VisualBackplane({ activeSection, onGlobeReady }) {
+function VisualBackplane({ activeSection, routes, onGlobeReady }) {
   return (
     <div className="visual-backplane" aria-hidden="true">
       <div className="backplane-vignette" />
@@ -206,7 +226,7 @@ function BootScreen({ active }) {
         <div>
           <span>Booting interface</span>
           <strong>Nulltrace</strong>
-          <small>Mapping country borders, demo routes, and review queues.</small>
+          <small>Mapping country borders and loading recorded intelligence.</small>
         </div>
         <i />
       </div>
@@ -216,7 +236,7 @@ function BootScreen({ active }) {
 
 function GlobeHotspots({ countries, selectedCode, onSelectCountry }) {
   return (
-    <div className="globe-hotspots" aria-label="Demo country selectors">
+    <div className="globe-hotspots" aria-label="Recorded country selectors">
       {countries.map((country) => (
         <button
           key={country.code}
@@ -235,7 +255,7 @@ function GlobeHotspots({ countries, selectedCode, onSelectCountry }) {
 }
 
 function CountryInsightDrawer({ country, open, routes: countryRoutes, onClose }) {
-  const visibleRoutes = countryRoutes.length ? countryRoutes : routes.slice(0, 2);
+  const visibleRoutes = countryRoutes;
 
   return (
     <aside className={`insight-drawer ${open ? "open" : ""}`} aria-hidden={!open} aria-label={`${country.name} threat summary`}>
@@ -250,7 +270,7 @@ function CountryInsightDrawer({ country, open, routes: countryRoutes, onClose })
       <div className="drawer-score-row">
         <div className={`risk-orb ${country.severity}`} style={{ "--score": `${country.score}%` }}>
           <strong>{country.score}</strong>
-          <span>risk</span>
+          <span>severity</span>
         </div>
         <div>
           <small>{country.posture}</small>
@@ -265,7 +285,8 @@ function CountryInsightDrawer({ country, open, routes: countryRoutes, onClose })
       </div>
 
       <div className="drawer-section">
-        <small>Active route sample</small>
+        <small>Verified routes</small>
+        {!visibleRoutes.length && <p>Not provided by public indicator feeds.</p>}
         {visibleRoutes.slice(0, 3).map((route) => (
           <article key={route.id} className="drawer-route">
             <b>{route.originCode}{" -> "}{route.targetCode}</b>
@@ -326,59 +347,34 @@ function HeroSection() {
   );
 }
 
-function MonitorSection() {
-  return (
-    <section id="monitor" className="story-section monitor-section" data-section>
-      <div className="section-card wide-card dashboard-card">
-        <SectionIntro kicker="Monitor" title="A live surface for threat movement." />
-
-        <div className="metric-grid">
-          {metrics.map((metric) => (
-            <article key={metric.label} className="metric-tile" data-reveal>
-              <span>{metric.label}</span>
-              <strong>{metric.value}</strong>
-              <small>{metric.detail}</small>
-            </article>
-          ))}
-        </div>
-
-        <div className="monitor-console" data-reveal>
-          <div className="console-map">
-            <span className="console-node za">ZA</span>
-            <span className="console-node eu">EU</span>
-            <span className="console-node us">US</span>
-            <span className="console-node apac">APAC</span>
-            <svg viewBox="0 0 720 360" role="img" aria-label="Signal paths">
-              <path d="M130 235 C260 80 390 210 570 126" />
-              <path d="M94 148 C234 270 404 72 642 218" />
-              <path d="M178 302 C296 224 426 282 624 92" />
-            </svg>
-          </div>
-          <div className="console-feed">
-            {routes.slice(0, 5).map((route) => (
-              <div key={route.id} className="console-row">
-                <span>{route.severity}</span>
-                <strong>{route.originCode}{" -> "}{route.targetCode}</strong>
-                <small>{route.count} events</small>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+function MonitorSection({metrics,countries,onSelectCountry}) {
+  return <section id="monitor" className="story-section monitor-section" data-section>
+    <div className="section-card wide-card dashboard-card">
+      <SectionIntro kicker="Monitor" title="Recorded threat intelligence."/>
+      <p className="section-note">Country associations identify reported infrastructure, not attackers or attack destinations.</p>
+      <div className="metric-grid">{metrics.map(metric=><article key={metric.label} className="metric-tile"><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></article>)}</div>
+      <div className="console-feed">{countries.length ? countries.slice(0,30).map(c=><button key={c.code} className="console-row country-row" onClick={()=>onSelectCountry(c.code)}><strong>{c.name}</strong><small>{c.signals} indicators</small></button>) : <p>No country observations available.</p>}</div>
+    </div>
+  </section>;
 }
 
-function FeedSection() {
+function FeedSection({feedItems,auth}) {
+  const [query,setQuery]=useState("");
+  const [result,setResult]=useState(null);
+  const [message,setMessage]=useState("");
+  useEffect(()=>{setResult(null);setMessage("");},[auth]);
+  async function search(e){ e.preventDefault();setResult(null);setMessage("Searching…");try{setResult(await api("/api/search?q="+encodeURIComponent(query),auth));setMessage("");}catch(error){setMessage(error.message);} }
   return (
     <section id="feed" className="story-section feed-section" data-section>
       <div className="section-card split-card">
         <div>
           <SectionIntro kicker="Threat feed" title="Signals worth slowing down for." />
-          <p className="section-note">High-confidence indicators, grouped for review before action.</p>
+          <p className="section-note">Public-feed indicators, retained for review. Never open reported URLs.</p>
+          <form className="webhook-form" onSubmit={search}><label htmlFor="ioc-search">Indicator lookup</label><input id="ioc-search" required maxLength={2000} value={query} onChange={e=>setQuery(e.target.value)} placeholder="IP, domain, or URL"/><button className="button primary" disabled={!auth}>Search</button></form><p role="status">{message}</p>{result && <p><strong>{result.indicator}</strong> · {result.source} · {result.severity}</p>
         </div>
 
         <div className="feed-stack">
+          {!feedItems.length && <p>No recorded indicators available.</p>}
           {feedItems.map((item) => (
             <article key={item.indicator} className={`feed-card ${item.severity}`} data-reveal>
               <div className="feed-card-top">
@@ -398,158 +394,22 @@ function FeedSection() {
   );
 }
 
-function DiscordSection() {
-  const [webhookUrl, setWebhookUrl] = useState("");
-  const [webhookStatus, setWebhookStatus] = useState({ type: "idle", message: "" });
-
-  const handleWebhookSubmit = async (event) => {
-    event.preventDefault();
-
-    const trimmedUrl = webhookUrl.trim();
-    const isDiscordWebhook = /^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/webhooks\/\d+\/[\w.-]+(?:\?.*)?$/i.test(trimmedUrl);
-
-    if (!isDiscordWebhook) {
-      setWebhookStatus({
-        type: "error",
-        message: "Paste a Discord webhook URL from Server Settings > Integrations > Webhooks."
-      });
-      return;
-    }
-
-    setWebhookStatus({ type: "sending", message: "Sending a test alert to your Discord channel..." });
-
-    const payload = {
-      username: "Nulltrace",
-      allowed_mentions: { parse: [] },
-      embeds: [
-        {
-          title: "Nulltrace connected",
-          description: "Reviewed threat alerts can now land in this channel.",
-          color: 0xf5f5f1,
-          fields: [
-            { name: "Signal", value: "Webhook test", inline: true },
-            { name: "Severity", value: "Demo", inline: true },
-            { name: "Next", value: "Wire live backend alerts when ready." }
-          ],
-          timestamp: new Date().toISOString()
-        }
-      ]
-    };
-
-    try {
-      const response = await fetch(trimmedUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-
-      if (!response.ok) {
-        throw new Error(`Discord returned ${response.status}`);
-      }
-
-      setWebhookStatus({ type: "success", message: "Installed. Check the channel for the Nulltrace test alert." });
-    } catch (error) {
-      setWebhookStatus({
-        type: "preview",
-        message: "Demo payload validated. If Discord blocks browser delivery, the same payload is ready for your FastAPI proxy."
-      });
-    }
-  };
-
-  return (
-    <section id="discord" className="story-section discord-section" data-section>
-      <div className="section-card split-card reverse">
-        <div className="discord-panel" data-reveal>
-          <div className="discord-topbar">
-            <span>Nulltrace relay</span>
-            <strong># high-signal-alerts</strong>
-          </div>
-          <div className="discord-message">
-            <img src={markUrl} alt="" />
-            <div>
-              <div className="message-meta">
-                <strong>Nulltrace</strong>
-                <span>Today at 22:31</span>
-              </div>
-              <div className="embed-card">
-                <span className="embed-rule" />
-                <h3>Critical Threat Detected</h3>
-                <p>AbuseIPDB route converged on ZA watch lane.</p>
-                <dl>
-                  <div><dt>Indicator</dt><dd>185.220.101.42</dd></div>
-                  <div><dt>Origin</dt><dd>Lagos, NG</dd></div>
-                  <div><dt>Target</dt><dd>Johannesburg, ZA</dd></div>
-                  <div><dt>Action</dt><dd>Review export</dd></div>
-                </dl>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <SectionIntro kicker="Discord" title="Alerts that land cleanly." />
-          <p className="section-note">Paste a channel webhook, send a test alert, and confirm the channel is ready before wiring live backend notifications.</p>
-
-          <form className="webhook-form" onSubmit={handleWebhookSubmit} data-reveal>
-            <label htmlFor="discord-webhook">Discord webhook URL</label>
-            <div className="webhook-control">
-              <input
-                id="discord-webhook"
-                type="url"
-                value={webhookUrl}
-                onChange={(event) => {
-                  setWebhookUrl(event.target.value);
-                  if (webhookStatus.type !== "idle") setWebhookStatus({ type: "idle", message: "" });
-                }}
-                placeholder="https://discord.com/api/webhooks/..."
-                autoComplete="off"
-              />
-              <button className="button primary" type="submit" disabled={webhookStatus.type === "sending"}>
-                {webhookStatus.type === "sending" ? "Sending..." : "Install webhook"}
-              </button>
-            </div>
-            <p className={`webhook-status ${webhookStatus.type}`} aria-live="polite">
-              {webhookStatus.message || "Your webhook is only used for this test request."}
-            </p>
-          </form>
-        </div>
-      </div>
-    </section>
-  );
+function DiscordSection({auth}) {
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  async function test(){setBusy(true);setMessage("Sending…");try{await api("/api/discord/test",auth,{method:"POST"});setMessage("Test sent. Check your Discord channel.");}catch(e){setMessage(e.message);}finally{setBusy(false);}}
+  return <section id="discord" className="story-section discord-section" data-section><div className="section-card split-card">
+    <SectionIntro kicker="Discord" title="Operator-controlled relay."/>
+    <div><p className="section-note">Configure the webhook on the server. The browser never receives the webhook secret.</p><button className="button primary" disabled={!auth||busy} onClick={test}>Send test alert</button><p role="status">{message}</p></div>
+  </div></section>;
 }
 
-function ExportsSection() {
-  const exportPreview = [
-    "# Review before applying",
-    "sudo ufw deny from 185.220.101.42 comment \"Nulltrace critical IOC\"",
-    "sudo iptables -A INPUT -s 91.240.118.172 -j DROP",
-    "",
-    "# Domains stay in DNS/proxy review",
-    "malicious-login-check.xyz"
-  ].join("\n");
-
-  return (
-    <section id="exports" className="story-section exports-section" data-section>
-      <div className="section-card split-card">
-        <div>
-          <SectionIntro kicker="Exports" title="Reviewed signals become action." />
-          <div className="export-options" data-reveal>
-            <span>Blocklist</span>
-            <span>UFW</span>
-            <span>iptables</span>
-            <span>MikroTik</span>
-            <span>JSON</span>
-          </div>
-        </div>
-
-        <pre className="export-preview" data-reveal>{exportPreview}</pre>
-      </div>
-    </section>
-  );
+function ExportsSection({feedItems}) {
+  function download(){const content=JSON.stringify(feedItems.map(({indicator,type,source,severity,country,created_at,last_seen})=>({indicator,type,source,severity,country,created_at,last_seen})),null,2);const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="nulltrace-indicators.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  return <section id="exports" className="story-section exports-section" data-section><div className="section-card split-card"><SectionIntro kicker="Exports" title="Review before action."/><div><p className="section-note">Download the currently displayed indicators for offline review. No firewall changes are applied automatically.</p><button className="button primary" disabled={!feedItems.length} onClick={download}>Export JSON</button></div></div></section>;
 }
 
-function SystemSection() {
-  const backendNotes = getBackendReadinessNotes();
+function SystemSection({status}) {
 
   return (
     <section id="system" className="story-section system-section" data-section>
@@ -566,21 +426,22 @@ function SystemSection() {
         </div>
 
         <div className="endpoint-panel" data-reveal>
-          <p>Future live-data hooks</p>
+          <p>Live API endpoints</p>
           <div>
             {Object.values(apiContract).map((endpoint) => <code key={endpoint}>{endpoint}</code>)}
           </div>
         </div>
 
         <div className="adapter-panel" data-reveal>
-          <p>Frontend handoff</p>
-          {backendNotes.map((note) => <span key={note}>{note}</span>)}
+          <p>Feed health</p>
+          {status?.feeds.length ? status.feeds.map(f=><span key={f.source}>{f.source}: {f.state} · {f.accepted} accepted · last success {f.last_success || "never"}</span>) : <span>No ingestion runs recorded.</span>}
+          {status && <span>GeoIP country: {status.geoip.country?"available":"missing"} · ASN: {status.geoip.asn?"available":"missing"}</span>}
         </div>
 
         <footer>
           <span>Defensive demo only</span>
           <span>No sound</span>
-          <span>Mock data ready for API wiring</span>
+          <span>Live feed status shown above</span>
         </footer>
       </div>
     </section>

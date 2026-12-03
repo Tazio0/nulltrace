@@ -1,16 +1,18 @@
 from datetime import datetime
 from backend.app.database import Base
-from sqlalchemy import Integer, String, DateTime, Boolean, Column
+from sqlalchemy import Integer, String, DateTime, Boolean, Column, Text
 
 class Threat(Base):
     __tablename__ = "threats"
 
     id = Column(Integer, primary_key=True)
-    indicator = Column(String(50), unique=True, nullable=False)
+    indicator = Column(Text, unique=True, nullable=False)
     type = Column(String(120), nullable=False)
     source = Column(String(120), nullable=False)
     severity = Column(String(120), nullable=False)
     country = Column(String(120))
+    isp = Column(String(255), nullable=True)
+    last_seen = Column(DateTime(timezone=True), nullable=True)
     created_at = Column( DateTime(timezone=True), default=datetime.now)
 
     def __repr__(self):
@@ -52,3 +54,11 @@ class FirewallRule(Base):
 
 
 
+
+class FeedStatus(Base):
+    __tablename__ = "feed_status"
+    source = Column(String(120), primary_key=True)
+    state = Column(String(32), nullable=False)
+    checked_at = Column(DateTime(timezone=True), nullable=False)
+    last_success = Column(DateTime(timezone=True), nullable=True)
+    accepted = Column(Integer, default=0, nullable=False)

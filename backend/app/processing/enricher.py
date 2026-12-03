@@ -1,9 +1,17 @@
 import geoip2.database
+import ipaddress
+from functools import lru_cache
+from pathlib import Path
 
 from backend.app.services.geoip_service import ASN_DB_PATH, COUNTRY_DB_PATH
 
-def geo_lookup(ip: str) -> dict:
-    ip = ip.strip()
+@lru_cache(maxsize=8192)
+def _lookup(ip: str, versions: tuple) -> dict:
+    try:
+        if not ipaddress.ip_address(ip).is_global:
+            return {}
+    except ValueError:
+        return {}
 
     result = {}
 
@@ -24,6 +32,10 @@ def geo_lookup(ip: str) -> dict:
         pass
 
     return result
+
+def geo_lookup(ip: str) -> dict:
+    versions = tuple(Path(p).stat().st_mtime_ns if Path(p).exists() else 0 for p in (COUNTRY_DB_PATH, ASN_DB_PATH))
+    return _lookup(ip.strip(), versions).copy()
 
 class ThreatEnricher:
     def enrich(self, threat: dict) -> dict:
