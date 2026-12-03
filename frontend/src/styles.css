@@ -2079,3 +2079,5 @@ footer {
 .feed-card h3, .drawer-tags code { overflow-wrap:anywhere; }
 
 .console-feed { max-height: 420px; overflow:auto; }
+
+.feed-filter{display:block;width:100%;max-width:100%;background:#202020;color:#fff;padding:10px;border:1px solid #777;border-radius:4px}.feed-stack>label{display:block;margin-bottom:10px}.section-card a{color:inherit;text-decoration:underline}.feed-stack{max-height:850px;overflow:auto}

@@ -13,6 +13,8 @@
 
 ## Overview
 
+**v1.0.0** — Public read-only mode uses redistribution-licensed threat observations from [Carpathian](https://carpathian.ai/threat-intelligence) (CC BY 4.0) and [DB-IP Lite](https://db-ip.com) (CC BY 4.0) for local country/ASN enrichment. Set `NULLTRACE_PUBLIC=1` on both web and worker; other providers remain available for private self-hosted deployments. No account is needed for public reading. Public mode never exposes private-provider rows and disables Discord delivery. A feed match is not proof of malicious intent; absence is not proof of safety.
+
 NullTrace is a defensive cybersecurity dashboard that collects public threat intelligence, normalizes indicators of compromise (IOCs), enriches IP addresses with geographic and ASN context, and presents the results through a React interface. It is designed to help analysts inspect recorded indicators before deciding what to do with them, rather than automatically block traffic.
 
 ## Interface
@@ -109,7 +111,7 @@ In a second terminal run `python -m backend.app.ingestion.runner --once`. In a t
 | GET | `/api/status` | Feed and GeoIP status |
 | POST | `/api/discord/test` | Operator-triggered relay test |
 
-All `/api/` routes require operator authentication.
+Private mode requires operator authentication except for access discovery and health. Public mode permits read-only licensed intelligence; Discord delivery is disabled.
 
 ## Testing and delivery
 

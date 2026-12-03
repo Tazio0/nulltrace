@@ -14,6 +14,8 @@ from backend.app.processing.enricher import ThreatEnricher
 from backend.app.core.ingestors import AbuseIPIngestor, AlienVaultIngestor, URLhausIngestor, PhishTankIngestor, BlocklistDeIngestor
 from backend.app.services.geoip_service import ensure_geoip_databases, COUNTRY_DB_PATH, ASN_DB_PATH
 from backend.app.migrate import upgrade
+from backend.app.public_mode import public_mode
+from backend.app.core.public_feed import CarpathianIngestor
 
 LOG = logging.getLogger(__name__)
 RANK = {"low": 0, "medium": 1, "high": 2, "critical": 3}
@@ -74,6 +76,8 @@ def ingest_rows(db, rows):
     return len(values)
 
 def feeds():
+    if public_mode():
+        return [(CarpathianIngestor(), True)]
     abuse = os.getenv("ABUSEIPDB_API_KEY")
     otx = os.getenv("ALIENVAULT_API_KEY") or os.getenv("OTX_API_KEY")
     urlhaus = os.getenv("URLHAUS_AUTH_KEY")
@@ -96,6 +100,11 @@ def run_once():
                     if isinstance(raw, dict) and raw.get("query_status") not in (None, "ok", "no_results"):
                         raise ValueError("Feed returned unsuccessful status")
                     status.accepted = ingest_rows(db, feed.parse(raw))
+                    if public_mode():
+                        # This feed is a current snapshot: drop entries removed by its publisher.
+                        db.flush()
+                        db.query(Threat).filter(Threat.source == feed.feed_name, Threat.last_seen < now).delete(synchronize_session=False)
+                    LOG.info('%s: %s valid indicators stored', feed.feed_name, status.accepted)
                     status.last_success = now
                     status.state = "ok"
                 else:

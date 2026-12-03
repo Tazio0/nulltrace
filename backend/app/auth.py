@@ -1,5 +1,6 @@
 """Single-operator authentication with bounded per-client failure throttling."""
 import os
+from backend.app.public_mode import public_mode
 import secrets
 import time
 from threading import Lock
@@ -14,6 +15,8 @@ MAX_FAILURES = 10
 MAX_CLIENTS = 4096
 
 def require_analyst(request: Request, credentials: HTTPBasicCredentials | None = Depends(basic)):
+    if public_mode() and request.method == "GET":
+        return "public-reader"
     username = os.getenv("NULLTRACE_USERNAME")
     password = os.getenv("NULLTRACE_PASSWORD")
     if not username or not password or len(password) < 16:

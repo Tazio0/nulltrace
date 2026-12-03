@@ -8,8 +8,8 @@ export const apiContract = {
   status: "/api/status"
 };
 export async function api(path, auth, options = {}) {
-  const response = await fetch(path, { ...options, cache: "no-store", headers: { ...options.headers, Authorization: auth } });
-  if (!response.ok) throw new Error(response.status === 401 ? "Invalid credentials" : response.status === 503 ? "Service is not configured" : response.status === 429 ? "Too many attempts; retry in one minute" : response.status === 404 ? "Indicator not found" : "Request failed (" + response.status + ")");
+  const response = await fetch(path, { ...options, cache: "no-store", headers: { ...options.headers, ...(auth && auth !== 'public' ? {Authorization:auth} : {}) } });
+  if (!response.ok) throw new Error(response.status === 401 ? "Invalid credentials" : response.status === 503 ? "Service is not configured" : response.status === 429 ? "Too many attempts; retry in one minute" : response.status === 404 ? "No matching observation in this dataset. This does not prove the indicator is safe." : "Request failed (" + response.status + ")");
   return response.json();
 }
 const empty = { metrics: [], feedItems: [], countries: [], routes: [], status: null };
@@ -36,7 +36,7 @@ export function useDashboard(auth) {
           feedItems:threats.map(t=>({...t,context:"Recorded "+(t.last_seen||t.created_at||"").slice(0,19).replace("T"," ")+" UTC",meta:[t.type,t.country||"Country unknown",...(t.isp?[t.isp]:[])]})),
           countries:heatmap.map(c=>({code:c.country,name:countryName(c.country),signals:c.count,marker:locations[c.country],severity:"medium"})),routes:[],status
         }); setError("");
-      } catch(e) { if (!cancelled) { setError(e.message); setSnapshot(empty); } }
+      } catch(e) { if (!cancelled) { setError(e.message); } }
       finally { busy=false; if(!cancelled)setLoading(false); }
     }
     refresh(); const timer=setInterval(refresh,60000);

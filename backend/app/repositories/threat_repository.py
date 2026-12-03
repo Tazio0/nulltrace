@@ -1,18 +1,21 @@
 from sqlalchemy import func
 from backend.app.models import Threat
+from backend.app.public_mode import public_query
 
 class ThreatRepository:
     def __init__(self, session):
         self.session = session
 
     #Method that will list live new threats
-    def list_live(self, countries = None, limit = 100):
-        query = self.session.query(Threat)
+    def list_live(self, countries = None, limit = 100, offset=0, severity=None):
+        query = public_query(self.session.query(Threat), Threat)
 
         if countries :
             query = query.filter(Threat.country.in_(countries))
 
-        return query.order_by(func.coalesce(Threat.last_seen, Threat.created_at).desc()).limit(limit).all()
+        if severity:
+            query = query.filter(Threat.severity == severity)
+        return query.order_by(func.coalesce(Threat.last_seen, Threat.created_at).desc(), Threat.id.desc()).offset(offset).limit(limit).all()
 
     def count_by_field(self, field_name):
         columns = {
@@ -27,7 +30,7 @@ class ThreatRepository:
             raise ValueError(f"Unsupported threat count field: {field_name}")
 
         rows = (
-            self.session.query(column, func.count(Threat.id))
+            public_query(self.session.query(column, func.count(Threat.id)), Threat)
             .filter(column.isnot(None))
             .group_by(column)
             .all()
@@ -42,7 +45,7 @@ class ThreatRepository:
             return None
 
         return (
-            self.session.query(Threat)
+            public_query(self.session.query(Threat), Threat)
             .filter(func.lower(Threat.indicator) == normalized)
             .first()
         )
@@ -52,7 +55,7 @@ class ThreatRepository:
         count = func.count(Threat.id)
 
         rows = (
-            self.session.query(country.label("country"), count.label("count"))
+            public_query(self.session.query(country.label("country"), count.label("count")), Threat)
             .filter(Threat.country.isnot(None))
             .group_by(country)
             .order_by(count.desc())
