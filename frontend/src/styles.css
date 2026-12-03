@@ -2077,3 +2077,5 @@ footer {
 .live-auth p, .live-status { overflow-wrap:anywhere; }
 .country-row { width:100%; color:inherit; background:transparent; border:0; text-align:left; cursor:pointer; }
 .feed-card h3, .drawer-tags code { overflow-wrap:anywhere; }
+
+.console-feed { max-height: 420px; overflow:auto; }

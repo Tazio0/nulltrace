@@ -165,9 +165,8 @@ export default function App() {
     <div className={`app scene-${activeSection}`} ref={rootRef}>
       <a className="skip-link" href="#signal">Skip to content</a>
 
-      <VisualBackplane activeSection={activeSection} routes={dashboard.routes} onGlobeReady={() => setGlobeReady(true)} />
+      <VisualBackplane activeSection={activeSection} routes={dashboard.routes} countries={dashboard.countries} onGlobeReady={() => setGlobeReady(true)} />
       <Header activeSection={activeSection} />
-      <GlobeHotspots countries={dashboard.countries.filter(c=>c.marker)} selectedCode={selectedCountryCode} onSelectCountry={handleCountrySelect} />
       {selectedCountry && <CountryInsightDrawer
         country={selectedCountry}
         open={isInsightOpen}
@@ -198,13 +197,13 @@ export default function App() {
   );
 }
 
-function VisualBackplane({ activeSection, routes, onGlobeReady }) {
+function VisualBackplane({ activeSection, routes, countries, onGlobeReady }) {
   return (
     <div className="visual-backplane" aria-hidden="true">
       <div className="backplane-vignette" />
       <div className="backplane-grid" />
       <div className="globe-frame">
-        <GlobeCanvas activeSection={activeSection} routes={routes} onReady={onGlobeReady} />
+        <GlobeCanvas activeSection={activeSection} routes={routes} countries={countries} onReady={onGlobeReady} />
       </div>
       <div className="signal-stream">
         {routes.slice(0, 4).map((route) => (
@@ -270,7 +269,7 @@ function CountryInsightDrawer({ country, open, routes: countryRoutes, onClose })
       <div className="drawer-score-row">
         <div className={`risk-orb ${country.severity}`} style={{ "--score": `${country.score}%` }}>
           <strong>{country.score}</strong>
-          <span>severity</span>
+          <span>severity index</span>
         </div>
         <div>
           <small>{country.posture}</small>
@@ -353,7 +352,7 @@ function MonitorSection({metrics,countries,onSelectCountry}) {
       <SectionIntro kicker="Monitor" title="Recorded threat intelligence."/>
       <p className="section-note">Country associations identify reported infrastructure, not attackers or attack destinations.</p>
       <div className="metric-grid">{metrics.map(metric=><article key={metric.label} className="metric-tile"><span>{metric.label}</span><strong>{metric.value}</strong><small>{metric.detail}</small></article>)}</div>
-      <div className="console-feed">{countries.length ? countries.slice(0,30).map(c=><button key={c.code} className="console-row country-row" onClick={()=>onSelectCountry(c.code)}><strong>{c.name}</strong><small>{c.signals} indicators</small></button>) : <p>No country observations available.</p>}</div>
+      <div className="console-feed">{countries.length ? countries.map(c=><button key={c.code} className="console-row country-row" onClick={()=>onSelectCountry(c.code)}><strong>{c.name}</strong><small>{c.signals} indicators</small></button>) : <p>No country observations available.</p>}</div>
     </div>
   </section>;
 }
@@ -370,7 +369,7 @@ function FeedSection({feedItems,auth}) {
         <div>
           <SectionIntro kicker="Threat feed" title="Signals worth slowing down for." />
           <p className="section-note">Public-feed indicators, retained for review. Never open reported URLs.</p>
-          <form className="webhook-form" onSubmit={search}><label htmlFor="ioc-search">Indicator lookup</label><input id="ioc-search" required maxLength={2000} value={query} onChange={e=>setQuery(e.target.value)} placeholder="IP, domain, or URL"/><button className="button primary" disabled={!auth}>Search</button></form><p role="status">{message}</p>{result && <p><strong>{result.indicator}</strong> · {result.source} · {result.severity}</p>
+          <form className="webhook-form" onSubmit={search}><label htmlFor="ioc-search">Indicator lookup</label><input id="ioc-search" required maxLength={2000} value={query} onChange={e=>setQuery(e.target.value)} placeholder="IP, domain, or URL"/><button className="button primary" disabled={!auth}>Search</button></form><p role="status">{message}</p>{result && <p><strong>{result.indicator}</strong> · {result.source} · {result.severity}</p>}
         </div>
 
         <div className="feed-stack">

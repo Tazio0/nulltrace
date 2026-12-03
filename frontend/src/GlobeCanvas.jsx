@@ -13,7 +13,8 @@ const SCENE_TARGETS = {
   system: { scale: 0.7, x: 0.22, y: 3.95, z: 0 }
 };
 
-export default function GlobeCanvas({ activeSection, routes, onReady }) {
+export default function GlobeCanvas({ activeSection, routes, countries = [], onReady }) {
+  const countryKey = JSON.stringify(countries.map(({code,name,signals})=>({code,name,signals})));
   const mountRef = useRef(null);
   const activeRef = useRef(activeSection);
   const readyRef = useRef(onReady);
@@ -36,7 +37,9 @@ export default function GlobeCanvas({ activeSection, routes, onReady }) {
     const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
     camera.position.set(0, 0, 6.55);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    let renderer;
+    try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); }
+    catch { readyRef.current?.(); return undefined; }
     renderer.setClearColor(0x000000, 0);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSmallScreen ? 1.4 : 2));
     mount.appendChild(renderer.domElement);
@@ -48,7 +51,7 @@ export default function GlobeCanvas({ activeSection, routes, onReady }) {
 
     const globeSegments = isSmallScreen ? 72 : 96;
     const wireSegments = isSmallScreen ? 56 : 72;
-    const landTexture = createLandTexture(isSmallScreen ? 1024 : 2048);
+    const landTexture = createLandTexture(isSmallScreen ? 1024 : 2048, JSON.parse(countryKey));
     const land = new THREE.Mesh(
       new THREE.SphereGeometry(2.005, globeSegments, globeSegments),
       new THREE.MeshBasicMaterial({
@@ -128,6 +131,7 @@ export default function GlobeCanvas({ activeSection, routes, onReady }) {
     });
 
     const zaHalo = createHalo(latLonToVector3(-30.5595, 22.9375, 2.08));
+    zaHalo.visible = JSON.parse(countryKey).some(c=>c.code==='ZA');
     routeGroup.add(zaHalo);
 
     const clock = new THREE.Clock();
@@ -207,7 +211,7 @@ export default function GlobeCanvas({ activeSection, routes, onReady }) {
       landTexture.dispose();
       renderer.domElement.remove();
     };
-  }, [routes]);
+  }, [countryKey, routes.length]);
 
   return <div className="globe-canvas" ref={mountRef} aria-hidden="true" />;
 }
@@ -297,7 +301,7 @@ function createPointCloud(count = 900) {
   return new THREE.Points(geometry, material);
 }
 
-function createLandTexture(width = 2048) {
+function createLandTexture(width = 2048, observations = []) {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = width / 2;
@@ -318,6 +322,17 @@ function createLandTexture(width = 2048) {
   path(countries);
   ctx.fill();
 
+  const aliases = {"United States of America":"United States","Russia":"Russia","Dem. Rep. Congo":"Congo - Kinshasa","Congo":"Congo - Brazzaville","Czechia":"Czechia","S. Sudan":"South Sudan","Central African Rep.":"Central African Republic","Dominican Rep.":"Dominican Republic","Bosnia and Herz.":"Bosnia & Herzegovina","Eq. Guinea":"Equatorial Guinea","Solomon Is.":"Solomon Islands","Falkland Is.":"Falkland Islands","South Korea":"South Korea","North Korea":"North Korea","eSwatini":"Eswatini","Somaliland":"Somalia"};
+  const counts = new Map(observations.map(c=>[c.name,c.signals]));
+  const maxCount = Math.max(1,...observations.map(c=>c.signals));
+  for (const country of countries.features) {
+    const name = country.properties?.name;
+    const count = counts.get(aliases[name] || name) || 0;
+    if (!count) continue;
+    const alpha = 0.22 + 0.65 * Math.log1p(count)/Math.log1p(maxCount);
+    ctx.fillStyle = "rgba(203,255,100,"+alpha+")";
+    ctx.beginPath();path(country);ctx.fill();
+  }
   ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
   ctx.lineWidth = width >= 2048 ? 0.9 : 0.55;
   ctx.beginPath();
@@ -336,7 +351,7 @@ function createLandTexture(width = 2048) {
   path(borders);
   ctx.stroke();
 
-  if (southAfrica) {
+  if (southAfrica && observations.some(c=>c.code==="ZA")) {
     ctx.fillStyle = "rgba(255, 255, 255, 0.2)";
     ctx.strokeStyle = "rgba(255, 255, 255, 0.86)";
     ctx.lineWidth = width >= 2048 ? 2.4 : 1.45;
