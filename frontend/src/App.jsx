@@ -159,6 +159,7 @@ export default function App() {
   }, []);
 
   const handleCountrySelect = (countryCode) => {
+    if (!auth) return;
     setSelectedCountryCode(countryCode);
     setIsInsightOpen(true);
   };
@@ -167,7 +168,7 @@ export default function App() {
     <div className={`app scene-${activeSection}`} ref={rootRef}>
       <a className="skip-link" href="#signal">Skip to content</a>
 
-      <VisualBackplane activeSection={activeSection} routes={dashboard.routes} countries={dashboard.countries} onGlobeReady={() => setGlobeReady(true)} />
+      <VisualBackplane activeSection={activeSection} routes={dashboard.routes} countries={dashboard.countries} onSelectCountry={handleCountrySelect} onGlobeReady={() => setGlobeReady(true)} />
       <Header activeSection={activeSection} />
       {selectedCountry && <CountryInsightDrawer
         country={selectedCountry}
@@ -199,13 +200,13 @@ export default function App() {
   );
 }
 
-function VisualBackplane({ activeSection, routes, countries, onGlobeReady }) {
+function VisualBackplane({ activeSection, routes, countries, onGlobeReady, onSelectCountry }) {
   return (
     <div className="visual-backplane" aria-hidden="true">
       <div className="backplane-vignette" />
       <div className="backplane-grid" />
       <div className="globe-frame">
-        <GlobeCanvas activeSection={activeSection} routes={routes} countries={countries} onReady={onGlobeReady} />
+        <GlobeCanvas activeSection={activeSection} routes={routes} countries={countries} onReady={onGlobeReady} onSelectCountry={onSelectCountry} />
       </div>
       <div className="signal-stream">
         {routes.slice(0, 4).map((route) => (
@@ -337,7 +338,7 @@ function HeroSection() {
     <section id="signal" className="story-section hero-section" data-section>
       <div className="hero-minimal" aria-label="Nulltrace globe overview">
         <span>Nulltrace</span>
-        <strong>Global signal map</strong>
+        <strong>Global signal map · select a highlighted country</strong>
       </div>
 
       <a className="scroll-cue" href="#monitor" aria-label="Scroll to monitor section">
