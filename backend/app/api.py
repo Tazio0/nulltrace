@@ -68,7 +68,9 @@ def country_routes(code: str):
 
 @router.get("/status")
 def status(db: Session = Depends(get_db)):
-    return {"feeds": [{"source": f.source, "state": f.state, "checked_at": f.checked_at, "last_success": f.last_success, "accepted": f.accepted} for f in db.query(FeedStatus).order_by(FeedStatus.source)], "geoip": {"country": COUNTRY_DB_PATH.exists(), "asn": ASN_DB_PATH.exists()}}
+    rows = db.query(FeedStatus).order_by(FeedStatus.source).all()
+    geo = {f.source: f.state == "ok" for f in rows if f.source.startswith("GeoIP ")}
+    return {"feeds": [{"source": f.source, "state": f.state, "checked_at": f.checked_at, "last_success": f.last_success, "accepted": f.accepted} for f in rows if not f.source.startswith("GeoIP ")], "geoip": {"country": geo.get("GeoIP country", COUNTRY_DB_PATH.exists()), "asn": geo.get("GeoIP ASN", ASN_DB_PATH.exists())}}
 
 @router.post("/discord/test")
 def discord_test():

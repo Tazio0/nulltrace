@@ -1,13 +1,15 @@
-"""Idempotent schema upgrade for the initial release."""
+"""Idempotent schema upgrade, serialized between web and worker on PostgreSQL."""
 from sqlalchemy import inspect, text
 from backend.app.database import Base, engine
 from backend.app import models
 
 def upgrade():
-    Base.metadata.create_all(engine)
-    existing = {col["name"]: col for col in inspect(engine).get_columns("threats")}
-    columns = set(existing)
     with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            conn.execute(text("SELECT pg_advisory_xact_lock(874139022)"))
+        Base.metadata.create_all(conn)
+        existing = {col["name"]: col for col in inspect(conn).get_columns("threats")}
+        columns = set(existing)
         if engine.dialect.name == "postgresql" and str(existing["indicator"]["type"]).upper() != "TEXT":
             conn.execute(text("ALTER TABLE threats ALTER COLUMN indicator TYPE TEXT"))
         if "isp" not in columns:
