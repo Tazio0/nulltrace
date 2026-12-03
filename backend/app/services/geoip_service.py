@@ -1,4 +1,7 @@
 import logging
+import gzip
+from datetime import datetime, timedelta, timezone
+from backend.app.public_mode import public_mode
 import os
 import time
 import requests
@@ -15,8 +18,8 @@ from backend.app.config import MAXMIND_LICENSE_KEY
 LOGGER = logging.getLogger(__name__)
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 GEOIP_DIR = PROJECT_ROOT / "data" / "geoip"
-COUNTRY_DB_PATH = GEOIP_DIR / "GeoLite2-Country.mmdb"
-ASN_DB_PATH = GEOIP_DIR / "GeoLite2-ASN.mmdb"
+COUNTRY_DB_PATH = GEOIP_DIR / ("dbip-country.mmdb" if public_mode() else "GeoLite2-Country.mmdb")
+ASN_DB_PATH = GEOIP_DIR / ("dbip-asn.mmdb" if public_mode() else "GeoLite2-ASN.mmdb")
 MAXMIND_DOWNLOAD_URL = "https://download.maxmind.com/app/geoip_download"
 
 GEOIP_EDITIONS = {
@@ -26,6 +29,9 @@ GEOIP_EDITIONS = {
 
 
 def ensure_geoip_databases() -> None:
+    if public_mode():
+        ensure_dbip()
+        return
     license_key = (MAXMIND_LICENSE_KEY or "").strip()
     missing_editions = [edition for edition, path in GEOIP_EDITIONS.items() if not path.exists() or time.time() - path.stat().st_mtime > 7 * 86400]
 
@@ -90,3 +96,33 @@ def _extract_mmdb(archive_path: Path, temp_dir: Path) -> Path | None:
             return extracted_path
 
     return None
+
+def ensure_dbip():
+    """DB-IP Lite (CC BY 4.0); monthly downloads, local lookups only."""
+    GEOIP_DIR.mkdir(parents=True, exist_ok=True)
+    today = datetime.now(timezone.utc).date()
+    months = [today.strftime("%Y-%m"), (today.replace(day=1)-timedelta(days=1)).strftime("%Y-%m")]
+    for kind, target in (("country", COUNTRY_DB_PATH), ("asn", ASN_DB_PATH)):
+        if target.exists() and time.time() - target.stat().st_mtime < 7*86400:
+            continue
+        for month in months:
+            tmp = target.with_suffix(".tmp")
+            try:
+                url = f"https://download.db-ip.com/free/dbip-{kind}-lite-{month}.mmdb.gz"
+                with requests.get(url, timeout=(10,90), stream=True) as response:
+                    response.raise_for_status()
+                    with gzip.GzipFile(fileobj=response.raw) as src, tmp.open("wb") as dest:
+                        size = 0
+                        while chunk := src.read(65536):
+                            size += len(chunk)
+                            if size > 200 * 1024 * 1024:
+                                raise ValueError("Database exceeds size limit")
+                            dest.write(chunk)
+                import maxminddb
+                with maxminddb.open_database(str(tmp)) as reader:
+                    reader.metadata()
+                tmp.replace(target)
+                break
+            except Exception as exc:
+                tmp.unlink(missing_ok=True)
+                LOGGER.warning("DB-IP %s download failed (%s)", kind, type(exc).__name__)

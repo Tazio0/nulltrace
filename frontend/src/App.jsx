@@ -15,6 +15,8 @@ export default function App() {
   const [isInsightOpen, setIsInsightOpen] = useState(false);
 
   const [auth,setAuth] = useState("");
+  const [publicMode,setPublicMode] = useState(false);
+  useEffect(()=>{let active=true; api("/api/access","").then(info=>{if(active && info.public){setPublicMode(true);setAuth("public");}}).catch(()=>{});return ()=>{active=false;};},[]);
   const [credentials,setCredentials] = useState({username:"",password:""});
   const [selectedCountry,setSelectedCountry] = useState(null);
   const [profileError,setProfileError] = useState("");
@@ -51,7 +53,7 @@ export default function App() {
     const syncHash = () => {
       if (!window.location.hash) return;
 
-      const target = document.querySelector(window.location.hash);
+      const target = document.getElementById(window.location.hash.slice(1));
       if (target) {
         window.setTimeout(() => target.scrollIntoView({ block: "start" }), 80);
       }
@@ -178,8 +180,8 @@ export default function App() {
 
       <main>
         <HeroSection />
-        <section className="live-auth" aria-label="Operator access">
-          {!auth || dashboard.error ? <form onSubmit={signIn}>
+        <section className="live-auth" aria-label="Access and feed status">
+          {publicMode ? <strong>PUBLIC ACCESS · v1.0.0</strong> : !auth || dashboard.error ? <form onSubmit={signIn}>
             <strong>Operator access</strong>
             <input aria-label="Username" autoComplete="username" required value={credentials.username} onChange={e=>setCredentials({...credentials,username:e.target.value})} placeholder="Username"/>
             <input aria-label="Password" autoComplete="current-password" type="password" required value={credentials.password} onChange={e=>setCredentials({...credentials,password:e.target.value})} placeholder="Password"/>
@@ -189,9 +191,9 @@ export default function App() {
         </section>
         <MonitorSection metrics={dashboard.metrics} countries={dashboard.countries} onSelectCountry={handleCountrySelect}/>
         <FeedSection feedItems={dashboard.feedItems} auth={auth}/>
-        <DiscordSection auth={auth}/>
+        <DiscordSection auth={auth} publicMode={publicMode}/>
         <ExportsSection feedItems={dashboard.feedItems}/>
-        <SystemSection status={dashboard.status}/>
+        <SystemSection status={dashboard.status} publicMode={publicMode}/>
       </main>
     </div>
   );
@@ -358,6 +360,9 @@ function MonitorSection({metrics,countries,onSelectCountry}) {
 }
 
 function FeedSection({feedItems,auth}) {
+  const [filter,setFilter]=useState("");
+  const [severity,setSeverity]=useState("");
+  const filtered=feedItems.filter(t=>(!severity||t.severity===severity)&&(!filter||[t.indicator,t.country,t.source].some(v=>String(v||"").toLowerCase().includes(filter.toLowerCase()))));
   const [query,setQuery]=useState("");
   const [result,setResult]=useState(null);
   const [message,setMessage]=useState("");
@@ -373,8 +378,10 @@ function FeedSection({feedItems,auth}) {
         </div>
 
         <div className="feed-stack">
-          {!feedItems.length && <p>No recorded indicators available.</p>}
-          {feedItems.map((item) => (
+          <label>Filter recent results <input className="feed-filter" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="IP, country code, or source"/></label>
+          <label>Severity <select className="feed-filter" value={severity} onChange={e=>setSeverity(e.target.value)}><option value="">All</option>{["low","medium","high","critical"].map(v=><option key={v}>{v}</option>)}</select></label>
+          {!filtered.length && <p>No recorded indicators available.</p>}
+          {filtered.map((item) => (
             <article key={item.indicator} className={`feed-card ${item.severity}`} data-reveal>
               <div className="feed-card-top">
                 <span>{item.source}</span>
@@ -393,10 +400,11 @@ function FeedSection({feedItems,auth}) {
   );
 }
 
-function DiscordSection({auth}) {
+function DiscordSection({auth,publicMode}) {
   const [message,setMessage]=useState("");
   const [busy,setBusy]=useState(false);
   async function test(){setBusy(true);setMessage("Sending…");try{await api("/api/discord/test",auth,{method:"POST"});setMessage("Test sent. Check your Discord channel.");}catch(e){setMessage(e.message);}finally{setBusy(false);}}
+  if(publicMode) return <section id="discord" className="story-section discord-section" data-section><div className="section-card split-card"><SectionIntro kicker="Sources" title="Know where the data comes from."/><div><p>Public intelligence: <a href="https://carpathian.ai/threat-intelligence" target="_blank" rel="noreferrer">Carpathian</a> (CC BY 4.0). <a href="https://db-ip.com" target="_blank" rel="noreferrer">IP Geolocation by DB-IP</a> (CC BY 4.0). The public instance is read-only; self-host for Discord integration.</p></div></div></section>;
   return <section id="discord" className="story-section discord-section" data-section><div className="section-card split-card">
     <SectionIntro kicker="Discord" title="Operator-controlled relay."/>
     <div><p className="section-note">Configure the webhook on the server. The browser never receives the webhook secret.</p><button className="button primary" disabled={!auth||busy} onClick={test}>Send test alert</button><p role="status">{message}</p></div>
@@ -404,11 +412,11 @@ function DiscordSection({auth}) {
 }
 
 function ExportsSection({feedItems}) {
-  function download(){const content=JSON.stringify(feedItems.map(({indicator,type,source,severity,country,created_at,last_seen})=>({indicator,type,source,severity,country,created_at,last_seen})),null,2);const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="nulltrace-indicators.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function download(){const content=JSON.stringify({notice:"Recorded observations, not a safety verdict.",attribution:[{source:"Carpathian",url:"https://carpathian.ai/threat-intelligence",license:"CC BY 4.0"},{source:"DB-IP",url:"https://db-ip.com",license:"CC BY 4.0"}],indicators:feedItems.map(({indicator,type,source,severity,country,created_at,last_seen})=>({indicator,type,source,severity,country,created_at,last_seen}))},null,2);const url=URL.createObjectURL(new Blob([content],{type:"application/json"}));const link=document.createElement("a");link.href=url;link.download="nulltrace-indicators.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   return <section id="exports" className="story-section exports-section" data-section><div className="section-card split-card"><SectionIntro kicker="Exports" title="Review before action."/><div><p className="section-note">Download the currently displayed indicators for offline review. No firewall changes are applied automatically.</p><button className="button primary" disabled={!feedItems.length} onClick={download}>Export JSON</button></div></div></section>;
 }
 
-function SystemSection({status}) {
+function SystemSection({status,publicMode}) {
 
   return (
     <section id="system" className="story-section system-section" data-section>
@@ -438,8 +446,8 @@ function SystemSection({status}) {
         </div>
 
         <footer>
-          <span>Defensive demo only</span>
-          <span>No sound</span>
+          <span>Defensive intelligence · not a verdict</span>
+          <span>{publicMode ? "Carpathian / DB-IP · CC BY 4.0" : "Private operator instance"}</span>
           <span>Live feed status shown above</span>
         </footer>
       </div>
