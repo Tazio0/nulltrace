@@ -2070,3 +2070,12 @@ footer {
     transition-duration: 0.001ms !important;
   }
 }
+
+.live-auth { position:relative; z-index:3; margin:0 auto; max-width:900px; padding:24px; color:inherit; }
+.live-auth form { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+.live-auth input, #ioc-search { min-width:0; max-width:100%; padding:12px; color:inherit; background:#161616; border:1px solid #777; border-radius:3px; }
+.live-auth p, .live-status { overflow-wrap:anywhere; }
+.country-row { width:100%; color:inherit; background:transparent; border:0; text-align:left; cursor:pointer; }
+.feed-card h3, .drawer-tags code { overflow-wrap:anywhere; }
+
+.console-feed { max-height: 420px; overflow:auto; }

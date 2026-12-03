@@ -6,6 +6,8 @@ class SeverityScorer:
         if source_name == "abuseipdb":
             try:
                 score = int(raw_severity)
+                if not 0 <= score <= 100:
+                    return "medium"
             except (TypeError, ValueError):
                 return  "medium"
 
@@ -18,7 +20,7 @@ class SeverityScorer:
             return "critical"
 
         elif source_name == "urlhaus":
-            category = (raw_severity or "").strip().lower()
+            category = str(raw_severity or "").strip().lower()
 
             if category == "malware_download":
                 return "critical"
@@ -27,7 +29,7 @@ class SeverityScorer:
             return "medium"
 
         elif source_name == "alienvault otx":
-            severity = (raw_severity or "").strip().lower()
+            severity = str(raw_severity or "").strip().lower()
 
             if  severity in {"low", "medium", "high", "critical"}:
                 return severity

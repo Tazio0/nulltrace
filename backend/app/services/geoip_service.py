@@ -1,4 +1,7 @@
 import logging
+import os
+import time
+import requests
 import shutil
 import tarfile
 import tempfile
@@ -24,7 +27,7 @@ GEOIP_EDITIONS = {
 
 def ensure_geoip_databases() -> None:
     license_key = (MAXMIND_LICENSE_KEY or "").strip()
-    missing_editions = [edition for edition, path in GEOIP_EDITIONS.items() if not path.exists()]
+    missing_editions = [edition for edition, path in GEOIP_EDITIONS.items() if not path.exists() or time.time() - path.stat().st_mtime > 7 * 86400]
 
     if not missing_editions or not license_key:
         return
@@ -35,7 +38,7 @@ def ensure_geoip_databases() -> None:
         try:
             _download_geoip_edition(edition, GEOIP_EDITIONS[edition], license_key)
         except Exception as error:
-            LOGGER.warning("Could not download %s database: %s", edition, error)
+            LOGGER.warning("Could not download %s database (%s)", edition, type(error).__name__)
 
 
 def _download_geoip_edition(edition: str, target_path: Path, license_key: str) -> None:
@@ -50,8 +53,17 @@ def _download_geoip_edition(edition: str, target_path: Path, license_key: str) -
         temp_dir = Path(temp_dir_name)
         archive_path = temp_dir / f"{edition}.tar.gz"
 
-        with urllib.request.urlopen(url, timeout=60) as response, archive_path.open("wb") as archive_file:
-            shutil.copyfileobj(response, archive_file)
+        account = os.getenv("MAXMIND_ACCOUNT_ID")
+        if account:
+            url = f"https://download.maxmind.com/geoip/databases/{edition}/download?suffix=tar.gz"
+            with requests.get(url, auth=(account, license_key), timeout=(10, 60), stream=True) as response:
+                response.raise_for_status()
+                with archive_path.open("wb") as archive_file:
+                    for chunk in response.iter_content(65536):
+                        archive_file.write(chunk)
+        else:
+            with urllib.request.urlopen(url, timeout=60) as response, archive_path.open("wb") as archive_file:
+                shutil.copyfileobj(response, archive_file)
 
         extracted_mmdb = _extract_mmdb(archive_path, temp_dir)
         if extracted_mmdb is None:

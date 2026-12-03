@@ -1,15 +1,48 @@
 services:
   db:
     image: postgres:16
-    container_name: threatwatch-db
     environment:
       POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: local_dev_password  # Feel free to change this
-      POSTGRES_DB: threatwatch
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      POSTGRES_DB: nulltrace
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d nulltrace"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  web:
+    build: .
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - geoip_data:/app/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  worker:
+    build: .
+    command: ["python","-m","backend.app.ingestion.runner"]
+    env_file: .env
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+    depends_on:
+      web:
+        condition: service_healthy
+    volumes:
+      - geoip_data:/app/data
+    restart: unless-stopped
 volumes:
   postgres_data:
+  geoip_data:

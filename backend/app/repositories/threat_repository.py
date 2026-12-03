@@ -12,7 +12,7 @@ class ThreatRepository:
         if countries :
             query = query.filter(Threat.country.in_(countries))
 
-        return query.order_by(Threat.created_at.desc()).limit(limit).all()
+        return query.order_by(func.coalesce(Threat.last_seen, Threat.created_at).desc()).limit(limit).all()
 
     def count_by_field(self, field_name):
         columns = {
@@ -70,7 +70,7 @@ class ThreatRepository:
         return (
             self.session.query(Threat)
             .filter(func.upper(Threat.country) == normalized)
-            .order_by(Threat.created_at.desc())
+            .order_by(func.coalesce(Threat.last_seen, Threat.created_at).desc())
             .limit(limit)
             .all()
         )

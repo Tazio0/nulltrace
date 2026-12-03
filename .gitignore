@@ -237,3 +237,5 @@ frontend/dist/
 frontend/ref/
 
 data/geoip/*.mmdb
+
+*.db

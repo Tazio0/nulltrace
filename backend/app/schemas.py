@@ -11,6 +11,8 @@ class ThreatOut(BaseModel):
     severity : str
     country : str | None = None
     created_at : datetime | None = None
+    last_seen: datetime | None = None
+    isp: str | None = None
 
 class ThreatStatsOut(BaseModel):
     by_type : dict[str, int]
