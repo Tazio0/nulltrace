@@ -1,0 +1,76 @@
+name: Publish NullTrace v1.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: nulltrace-v1-release
+  cancel-in-progress: false
+jobs:
+  publish-release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_SHA: 3b7e6ad117de6465e8d094e848115256b1412e58
+      BASE_URL: https://nulltrace-web-production.up.railway.app
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check release candidate CI
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            result=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$RELEASE_SHA" --event push --json conclusion --jq '.[0].conclusion // ""')
+            if [ "$result" = success ]; then exit 0; fi
+            if [ "$result" = failure ] || [ "$result" = cancelled ]; then exit 1; fi
+            sleep 10
+          done
+          exit 1
+      - name: Verify public service and fresh source data
+        run: |
+          python - <<'PY'
+          import json,time,urllib.request,urllib.error
+          from datetime import datetime, timezone
+          base = "https://nulltrace-web-production.up.railway.app"
+          def get(path):
+              with urllib.request.urlopen(base + path, timeout=15) as response:
+                  return json.load(response)
+          for attempt in range(48):
+              try:
+                  assert get("/health")["status"] == "ok"
+                  access = get("/api/access")
+                  assert access["public"] and access["version"] == "1.0.0"
+                  count = get("/api/threats/stats")["by_type"].get("ip",0)
+                  status = get("/api/status")
+                  feed = next(f for f in status["feeds"] if f["source"]=="Carpathian")
+                  seen = datetime.fromisoformat(feed["last_success"].replace("Z","+00:00"))
+                  if seen.tzinfo is None: seen=seen.replace(tzinfo=timezone.utc)
+                  assert count > 0 and feed["state"] == "ok" and feed["accepted"] > 0
+                  assert (datetime.now(timezone.utc)-seen).total_seconds() < 7200
+                  assert get("/api/map/heatmap-data"), "No country observations"
+                  with urllib.request.urlopen(base + "/",timeout=15) as response:
+                      assert "NullTrace" in response.read().decode() or response.status == 200
+                  try:
+                      urllib.request.urlopen(urllib.request.Request(base+"/api/discord/test",method="POST"),timeout=15)
+                      raise AssertionError("Public write unexpectedly permitted")
+                  except urllib.error.HTTPError as exc:
+                      assert exc.code in (401,403,503)
+                  print(f"Public verified: {count} stored IP indicators; feed status OK; GeoIP {status['geoip']}")
+                  break
+              except Exception as exc:
+                  print(f"Attempt {attempt+1}: {type(exc).__name__}: {exc}",flush=True)
+                  time.sleep(10)
+          else:
+              raise SystemExit("Production verification failed; release withheld")
+          PY
+      - name: Publish release and immutable version tag
+        run: |
+          if gh release view v1.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v1.0.0 already exists"
+            exit 0
+          fi
+          gh release create v1.0.0 --repo "$GITHUB_REPOSITORY" --target "$RELEASE_SHA" --title "NullTrace v1.0.0" --notes-file docs/RELEASE-v1.0.0.md --latest

@@ -11,6 +11,12 @@
 
 ---
 
+## Live service
+
+[Open NullTrace](https://nulltrace-web-production.up.railway.app/) · [API documentation](https://nulltrace-web-production.up.railway.app/docs) · [Releases](https://github.com/Tazio0/nulltrace/releases)
+
+The public instance uses licensed sources, without visitor login. Data and coverage depend on successful source updates; check the dashboard's feed health before drawing conclusions.
+
 ## Overview
 
 **v1.0.0** — Public read-only mode uses redistribution-licensed threat observations from [Carpathian](https://carpathian.ai/threat-intelligence) (CC BY 4.0) and [DB-IP Lite](https://db-ip.com) (CC BY 4.0) for local country/ASN enrichment. Set `NULLTRACE_PUBLIC=1` on both web and worker; other providers remain available for private self-hosted deployments. No account is needed for public reading. Public mode never exposes private-provider rows and disables Discord delivery. A feed match is not proof of malicious intent; absence is not proof of safety.
