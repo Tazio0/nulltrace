@@ -12,7 +12,7 @@ from backend.app.models import Threat, FeedStatus
 from backend.app.processing.scorer import SeverityScorer
 from backend.app.processing.enricher import ThreatEnricher
 from backend.app.core.ingestors import AbuseIPIngestor, AlienVaultIngestor, URLhausIngestor, PhishTankIngestor, BlocklistDeIngestor
-from backend.app.services.geoip_service import ensure_geoip_databases
+from backend.app.services.geoip_service import ensure_geoip_databases, COUNTRY_DB_PATH, ASN_DB_PATH
 from backend.app.migrate import upgrade
 
 LOG = logging.getLogger(__name__)
@@ -111,11 +111,25 @@ def run_once():
                 db.add(status)
                 db.commit()
 
+def report_geoip():
+    """Persist worker-side availability for deployments without a shared filesystem."""
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        for source, path in (("GeoIP country", COUNTRY_DB_PATH), ("GeoIP ASN", ASN_DB_PATH)):
+            status = db.get(FeedStatus, source) or FeedStatus(source=source, accepted=0)
+            status.checked_at = now
+            status.state = "ok" if path.is_file() else "unconfigured"
+            if status.state == "ok":
+                status.last_success = now
+            db.add(status)
+        db.commit()
+
 def main():
     logging.basicConfig(level=logging.INFO)
     upgrade()
     while True:
         ensure_geoip_databases()
+        report_geoip()
         run_once()
         if "--once" in __import__("sys").argv:
             break
