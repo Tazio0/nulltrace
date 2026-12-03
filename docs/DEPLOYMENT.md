@@ -1,5 +1,16 @@
 # Deployment
 
+## Railway (preferred alternative)
+
+Use a new dedicated project in the [Railway dashboard](https://railway.com/dashboard). Grant Railway access to this private GitHub repository. The `.railway/railway.ts` infrastructure definition declares a PostgreSQL service, a single web service and a single ingestion worker. It references shared variables; no credentials are embedded in code. Costs depend on your Railway plan and usage, so review the plan before applying.
+
+1. Create a dedicated project and add shared variables in its production environment for `NULLTRACE_PASSWORD` and the six feed/MaxMind variables in the provider table (use empty values for optional unavailable feeds). Generate a unique operator password locally with `python -c 'import secrets; print(secrets.token_urlsafe(32))'` and put it directly into Railway's secret field. Never share it in chat or commit it.
+2. From the repository root, install the Railway CLI and IaC SDK (`npm install --no-save --package-lock=false railway`), then run `railway login`, `railway link` and select only the new NullTrace project. Run `railway config plan` and inspect the changes and costs, followed by `railway config apply` if acceptable. Do not apply this whole-project definition to a project containing unrelated services. Alternatively create the three services in the dashboard using the root Dockerfile and the start commands shown in the definition.
+3. Generate a public HTTPS domain only for `nulltrace-web` (target port 8000 if not auto-detected). Leave the worker and PostgreSQL private. Configure database backups. Sign in with `analyst` and the generated password. Inspect `/health` and authenticated feed status after the first ingestion run.
+4. The worker downloads GeoIP databases into its writable data directory. For persistence, configure a volume at `/app/data` and ensure it is writable by UID 10001, or allow the worker to re-download the databases after restarts. The web service reports availability from the database, not its local filesystem. Do not expose the database TCP proxy publicly.
+
+References: [Railway infrastructure as code](https://docs.railway.com/infrastructure-as-code), [PostgreSQL](https://docs.railway.com/databases/postgresql), [start commands](https://docs.railway.com/deployments/start-command).
+
 ## Render
 
 The root `render.yaml` creates a Docker web service, a single ingestion worker, a private managed PostgreSQL database and a small persistent GeoIP disk. **These are paid resources.** Review the cost and region before approving the Blueprint; no resources are created by committing this file.

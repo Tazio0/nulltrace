@@ -19,7 +19,18 @@ NullTrace is a defensive cybersecurity dashboard that collects public threat int
 
 The project combines a monochrome 3D globe with a focused analyst console, searchable threat feed, country profiles, feed-health reporting, Discord relay testing, and JSON exports.
 
-<!-- SCREENSHOTS_INSERT -->
+<p align="center">
+  <img src="docs/screenshots/globe.jpg" width="100%" alt="NullTrace geographic intelligence globe" />
+</p>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/monitor.jpg" alt="NullTrace monitor with indicator counts and country observations" /></td>
+    <td width="50%"><img src="docs/screenshots/feed.jpg" alt="NullTrace searchable threat feed" /></td>
+  </tr>
+  <tr><td align="center"><sub>Analyst monitor</sub></td><td align="center"><sub>Indicator review</sub></td></tr>
+</table>
+
+<sub>Actual browser captures of the application running against an isolated database seeded with illustrative, non-live indicators.</sub>
 
 ## Tech stack
 
@@ -111,7 +122,7 @@ GitHub Actions runs backend tests, PostgreSQL integration tests, the frontend bu
 
 ## Deployment
 
-The repository includes a Dockerfile, Compose stack and a Render Blueprint. See [deployment and provider setup](docs/DEPLOYMENT.md) for secret configuration, database setup and hosting instructions. A public deployment is not included automatically; the operator must authorize hosting resources and configure provider access.
+The repository includes a Dockerfile, Compose stack and Railway infrastructure configuration and a Render Blueprint. See [deployment and provider setup](docs/DEPLOYMENT.md) for secret configuration, database setup and hosting instructions. A public deployment is not included automatically; the operator must authorize hosting resources and configure provider access.
 
 ## Responsible use
 
